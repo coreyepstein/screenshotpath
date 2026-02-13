@@ -1,0 +1,88 @@
+#!/bin/bash
+set -euo pipefail
+
+VERSION="1.0.0"
+
+# Defaults (overridable via env vars)
+SCREENSHOT_DIR="${SCREENSHOTPATH_DIR:-$HOME/Screenshots}"
+NOTIFY="${SCREENSHOTPATH_NOTIFY:-true}"
+
+# Parse flags (override env vars)
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --help|-h)
+            cat <<'HELP'
+screenshotpath — screenshot to clipboard path
+
+Takes an interactive screenshot, saves it to a folder,
+and copies the file path to your clipboard.
+Built for CLI tools like Claude Code.
+
+Usage: screenshotpath [options]
+
+Options:
+  --help, -h       Show this help
+  --version, -v    Show version
+  --no-notify      Skip macOS notification
+  --dir PATH       Override screenshot directory
+
+Environment:
+  SCREENSHOTPATH_DIR      Screenshot directory (default: ~/Screenshots)
+  SCREENSHOTPATH_NOTIFY   Show notification (default: true)
+
+During capture:
+  Click + drag     Select area
+  Space            Switch to window selection
+  Escape           Cancel
+
+https://github.com/coreyepstein/screenshotpath
+HELP
+            exit 0
+            ;;
+        --version|-v)
+            echo "screenshotpath $VERSION"
+            exit 0
+            ;;
+        --no-notify)
+            NOTIFY="false"
+            ;;
+        --dir)
+            SCREENSHOT_DIR="$2"
+            shift
+            ;;
+        *)
+            echo "Unknown option: $1" >&2
+            echo "Run 'screenshotpath --help' for usage." >&2
+            exit 1
+            ;;
+    esac
+    shift
+done
+
+# Ensure directory exists
+mkdir -p "$SCREENSHOT_DIR"
+
+# Timestamped filename
+FILENAME="screenshot-$(date +"%Y-%m-%d-%Hh%Mm%Ss").png"
+FILEPATH="$SCREENSHOT_DIR/$FILENAME"
+
+# Interactive area selection, no shutter sound
+if ! screencapture -i -x "$FILEPATH"; then
+    exit 0  # User cancelled
+fi
+
+# Verify file was created
+if [ ! -f "$FILEPATH" ]; then
+    exit 0
+fi
+
+# Copy path to clipboard (no trailing newline)
+printf '%s' "$FILEPATH" | pbcopy
+
+# Optional notification
+if [ "$NOTIFY" = "true" ]; then
+    osascript -e "display notification \"$(basename "$FILEPATH")\" with title \"screenshotpath\" subtitle \"Path copied to clipboard\"" &
+fi
+
+# Print path to stdout
+echo "$FILEPATH"
